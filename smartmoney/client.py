@@ -94,23 +94,32 @@ class BinanceClient:
 
     def leaderboard_all(self, time_range: str, page_size: int = 50,
                         max_pages: int | None = None) -> list[dict]:
-        """翻页抓全量榜单。"""
+        """翻页抓全量榜单。
+
+        注意：接口无视 pageSize 参数，固定每页返回 30 条，
+        因此页数必须按实际返回条数推算，抓到累计 >= total 为止。
+        """
         first = self.leaderboard_page(time_range, 1, page_size)
         if not first:
             log.error("榜单第一页抓取失败 (%s)", time_range)
             return []
         total = first["total"]
         items = list(first["list"])
-        pages = -(-total // page_size)
+        per_page = len(first["list"]) or page_size
+        pages = -(-total // per_page)
         if max_pages:
             pages = min(pages, max_pages)
-        log.info("榜单 %s: total=%d, 共%d页", time_range, total, pages)
+        log.info("榜单 %s: total=%d, 每页%d条, 共%d页", time_range, total, per_page, pages)
+        seen = {it["leadPortfolioId"] for it in items}
         for page in range(2, pages + 1):
             data = self.leaderboard_page(time_range, page, page_size)
-            if data is None:
-                log.warning("榜单 %s 第%d页失败，跳过", time_range, page)
+            if data is None or not data.get("list"):
+                log.warning("榜单 %s 第%d页失败或为空，跳过", time_range, page)
                 continue
-            items.extend(data["list"])
+            for it in data["list"]:
+                if it["leadPortfolioId"] not in seen:  # 排名实时变动可能导致跨页重复
+                    seen.add(it["leadPortfolioId"])
+                    items.append(it)
         return items
 
     # ---- 组合详情 ----
