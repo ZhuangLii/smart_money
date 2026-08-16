@@ -1,0 +1,21 @@
+# 币安跟单带单员数据采集配置
+
+# 本机代理（binance.com 需要代理访问）
+proxy = "http://127.0.0.1:7890"
+
+# 榜单抓取的统计周期
+time_ranges = ["7D", "90D"]
+
+# 每页条数（实测 50 稳定）
+page_size = 50
+
+# 请求间隔（秒），控制节奏避免触发风控
+request_interval = 0.2
+
+[watchlist]
+# 重点跟踪（抓逐笔成交/持仓/委托）的筛选规则：
+# 组合存活天数 >= min_age_days，或 90D ROI 排名前 top_n
+min_age_days = 30
+top_n = 200
+# 单次运行每个组合最多翻多少页历史（防止异常账号拖死任务）
+max_pages_per_portfolio = 40
