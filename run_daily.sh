@@ -20,7 +20,7 @@ fi
 # 漏跑提示
 LAST=$(ls logs/*.log 2>/dev/null | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | sort | tail -1)
 if [ -n "$LAST" ] && [ "$LAST" != "$TODAY" ]; then
-    echo "$(date '+%F %T') 上次运行: $LAST，期间漏跑的历史成交类数据会自动补抓" >> "$LOG"
+    echo "$(date '+%F %T') 上次运行: ${LAST}，期间漏跑的历史成交类数据会自动补抓" >> "$LOG"
 fi
 
 .venv/bin/python -m smartmoney.snapshot >> "$LOG" 2>&1

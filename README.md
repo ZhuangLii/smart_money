@@ -28,7 +28,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 ## 定时任务
 
-`run_daily.sh` 每天跑一次。本机通过 launchd LaunchAgent 调度（每天 21:07）：
+`run_daily.sh` 每天跑一次，repo 位于 `~/biance_smart_money`（不要放 Desktop，macOS TCC 会禁止 launchd 访问）。本机通过 launchd LaunchAgent 调度（每天 21:07）：
 
 ```bash
 # 加载（已在 ~/Library/LaunchAgents/com.biance.smartmoney.daily.plist 配置好）
@@ -38,7 +38,13 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.biance.smartmoney.da
 launchctl bootout gui/$(id -u)/com.biance.smartmoney.daily
 ```
 
-launchd 会在任务错过（如电脑关机）后下次唤醒时补跑；`run_daily.sh` 内部会检查代理连通性，不通则跳过当日。
+可靠性机制（Mac 不必 24 小时开机）：
+
+- plist 带 `RunAtLoad`：开机/登录时 launchd 自动补跑当天错过的任务；睡眠中错过 21:07 也会在唤醒后立即补跑
+- `run_daily.sh` 内部幂等：查 `run_log` 当天 `ok=1` 就跳过，所以重复触发无副作用
+- 防并发锁（`/tmp/smartmoney.daily.lock`）：定时、补跑、手动执行不会重叠
+- 代理连通性检查：不通则跳过当日（避免榜单为空把全量误标 closed）
+- `pmset repeat wakeorpoweron MTWRFSU 20:55`：插电合盖睡眠状态每天 20:55 自动唤醒，保证 21:07 任务能跑（需 sudo 设置）
 
 ## 数据库（data/smartmoney.db）
 
