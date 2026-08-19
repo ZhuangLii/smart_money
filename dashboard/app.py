@@ -30,32 +30,38 @@ def latest_date() -> str:
     return q("SELECT MAX(date) d FROM leaderboard_daily")["d"][0]
 
 
-def page_overview():
+@st.cache_data(ttl=300)
+def all_dates() -> list[str]:
+    return q("SELECT DISTINCT date FROM leaderboard_daily ORDER BY date DESC")["date"].tolist()
+
+
+def page_overview(d: str):
     st.header("总览：幸存者偏差监控")
-    d = latest_date()
     st.caption(f"数据日期：{d}")
 
     c1, c2, c3, c4 = st.columns(4)
-    traders = q("SELECT status, COUNT(*) n FROM traders GROUP BY status")
-    n_active = int(traders.loc[traders.status == "active", "n"].sum())
-    n_closed = int(traders.loc[traders.status == "closed", "n"].sum())
+    n_active = q("SELECT COUNT(*) n FROM traders "
+                 "WHERE first_seen_date <= ? AND (closed_date IS NULL OR closed_date > ?)", (d, d))["n"][0]
+    n_closed = q("SELECT COUNT(*) n FROM traders WHERE closed_date <= ?", (d,))["n"][0]
     lb = q("SELECT roi, mdd, copier_pnl FROM leaderboard_daily WHERE date=? AND time_range='90D'", (d,))
-    c1.metric("活跃带单员", n_active)
-    c2.metric("已关闭（累计）", n_closed)
+    c1.metric("活跃带单员", int(n_active))
+    c2.metric("已关闭（截至当日）", int(n_closed))
     c3.metric("90D ROI 中位数", f"{lb['roi'].median():.1f}%")
     c4.metric("90D ROI 为正比例", f"{(lb['roi'] > 0).mean() * 100:.1f}%")
 
-    st.subheader("带单员生死记录")
+    st.subheader(f"带单员生死记录（截至 {d}）")
     st.dataframe(
-        q("SELECT lead_portfolio_id, nickname, first_seen_date, last_seen_date, status, closed_date "
-          "FROM traders ORDER BY first_seen_date DESC LIMIT 200"),
+        q("SELECT lead_portfolio_id, nickname, first_seen_date, last_seen_date, "
+          "CASE WHEN closed_date IS NULL OR closed_date > ? THEN 'active' ELSE 'closed' END AS status_asof, "
+          "closed_date "
+          "FROM traders WHERE first_seen_date <= ? ORDER BY first_seen_date DESC LIMIT 200",
+          (d, d)),
         width='stretch')
     st.info("关闭潮要等数据积累几天到几周后才会在这张表上显现——这正是这份数据的核心价值。")
 
 
-def page_distribution():
+def page_distribution(d: str):
     st.header("榜单收益分布（90D ROI）")
-    d = latest_date()
     lb = q("SELECT roi, mdd, win_rate, aum, copy_count FROM leaderboard_daily "
            "WHERE date=? AND time_range='90D'", (d,))
 
@@ -72,9 +78,8 @@ def page_distribution():
     st.plotly_chart(fig2, width='stretch')
 
 
-def page_copier():
+def page_copier(d: str):
     st.header("带单员赚钱 ≠ 跟随者赚钱")
-    d = latest_date()
     lb = q("SELECT l.roi, l.copier_pnl, l.copy_count, l.aum, t.nickname "
            "FROM leaderboard_daily l JOIN traders t ON t.lead_portfolio_id = l.portfolio_id "
            "WHERE l.date=? AND l.time_range='90D' AND l.copy_count > 0", (d,))
@@ -88,9 +93,8 @@ def page_copier():
     st.metric("跟随者整体亏损的比例", f"{neg:.1f}%")
 
 
-def page_trader():
+def page_trader(d: str):
     st.header("带单员详情")
-    d = latest_date()
     kw = st.text_input("搜索昵称或 portfolio ID")
     if not kw:
         st.caption("输入关键字搜索")
@@ -140,4 +144,11 @@ PAGES = {
 }
 
 st.sidebar.title("币安聪明钱")
-PAGES[st.sidebar.radio("视图", list(PAGES))]()
+dates = all_dates()
+sel = st.sidebar.selectbox(
+    "数据日期",
+    dates,
+    index=0,
+    format_func=lambda dt_: f"{dt_}" + ("（最新）" if dt_ == dates[0] else ""),
+)
+PAGES[st.sidebar.radio("视图", list(PAGES))](sel)
